@@ -1,0 +1,42 @@
+{
+  "max_values": 50,
+  "variant_options": [
+    "Color",
+    "Size",
+    "Fit",
+    "Width",
+    "Capacity",
+    "Storage",
+    "Weight",
+    "Scent",
+    "Volume",
+    "Age Group"
+  ],
+  "custom_fields": [
+    "Material",
+    "Country of Origin",
+    "Warranty",
+    "Eco Certified",
+    "Collection",
+    "Release Year",
+    "Pattern",
+    "Season",
+    "Occasion",
+    "Neckline",
+    "Sleeve Length",
+    "Fabric Weight",
+    "Closure",
+    "Heel Height",
+    "Room",
+    "Style",
+    "Shape",
+    "Dishwasher Safe",
+    "Connectivity",
+    "Compatibility",
+    "Battery Life",
+    "Skill Level",
+    "Sport",
+    "Skin Type",
+    "Age Range"
+  ]
+}

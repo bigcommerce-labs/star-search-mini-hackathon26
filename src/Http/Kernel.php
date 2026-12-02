@@ -1,0 +1,68 @@
+<?php
+
+declare(strict_types=1);
+
+namespace StarSearchMini\Http;
+
+use StarSearchMini\Controllers\HealthController;
+use StarSearchMini\Controllers\StorefrontFacetsController;
+use StarSearchMini\Controllers\StorefrontSearchController;
+use StarSearchMini\Facets\FacetConfig;
+use StarSearchMini\Logging\RequestLog;
+use StarSearchMini\Requests\SearchRequest;
+use StarSearchMini\Search\OpenSearchClient;
+use StarSearchMini\Search\SearchException;
+use Throwable;
+
+final class Kernel
+{
+    public function __construct(
+        private readonly OpenSearchClient $client,
+        private readonly string $index,
+        private readonly string $facetConfigPath,
+        private readonly string $requestLogIndex = ''
+    ) {
+    }
+
+    public static function fromEnvironment(): self
+    {
+        $requestLogIndex = getenv('REQUEST_LOG_INDEX');
+
+        return new self(
+            new OpenSearchClient(getenv('OPENSEARCH_URL') ?: 'http://localhost:9200'),
+            getenv('PRODUCT_INDEX') ?: 'products',
+            getenv('FACET_CONFIG') ?: dirname(__DIR__, 2) . '/config/facets.json',
+            $requestLogIndex === false ? 'request-log' : $requestLogIndex
+        );
+    }
+
+    public function log(string $path, string $rawBody, Response $response, string $userAgent): void
+    {
+        (new RequestLog($this->client, $this->requestLogIndex))->record($path, $rawBody, $response, $userAgent);
+    }
+
+    public function handle(string $method, string $path, string $rawBody): Response
+    {
+        try {
+            return match ([$method, rtrim($path, '/') ?: '/']) {
+                ['GET', '/health'] => (new HealthController($this->client, $this->index))->check(),
+                ['POST', '/storefront/search'] => (new StorefrontSearchController($this->client, $this->index))
+                    ->search(SearchRequest::fromJson($rawBody)),
+                ['POST', '/storefront/facets'] => (new StorefrontFacetsController(
+                    $this->client,
+                    $this->index,
+                    FacetConfig::fromFile($this->facetConfigPath)
+                ))->search(SearchRequest::fromJson($rawBody)),
+                default => Response::error(404, 'Not found'),
+            };
+        } catch (BadRequestException $e) {
+            return Response::error(400, $e->getMessage());
+        } catch (SearchException $e) {
+            return Response::error(502, $e->getMessage());
+        } catch (Throwable $e) {
+            error_log((string) $e);
+
+            return Response::error(500, 'Internal error');
+        }
+    }
+}

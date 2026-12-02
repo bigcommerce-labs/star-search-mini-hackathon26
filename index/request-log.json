@@ -1,0 +1,29 @@
+{
+  "settings": {
+    "index": {
+      "number_of_shards": 1,
+      "number_of_replicas": 0
+    }
+  },
+  "mappings": {
+    "dynamic": "strict",
+    "properties": {
+      "@timestamp": {"type": "date"},
+      "endpoint": {"type": "keyword"},
+      "status": {"type": "short"},
+      "took_ms": {"type": "float"},
+      "search_took_ms": {"type": "float"},
+      "search_calls": {"type": "short"},
+      "total": {"type": "integer"},
+      "client": {"type": "keyword"},
+      "user_agent": {"type": "keyword", "ignore_above": 256},
+      "signature": {"type": "keyword", "ignore_above": 512},
+      "term": {"type": "keyword", "ignore_above": 256},
+      "filters": {"type": "keyword"},
+      "sort": {"type": "keyword"},
+      "page": {"type": "integer"},
+      "limit": {"type": "integer"},
+      "request": {"type": "keyword", "index": false, "doc_values": false}
+    }
+  }
+}
