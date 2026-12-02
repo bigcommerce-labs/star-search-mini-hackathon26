@@ -1,0 +1,58 @@
+services:
+  opensearch:
+    image: opensearchproject/opensearch:3.3.0
+    environment:
+      discovery.type: single-node
+      DISABLE_SECURITY_PLUGIN: "true"
+      DISABLE_INSTALL_DEMO_CONFIG: "true"
+      OPENSEARCH_JAVA_OPTS: "-Xms${OPENSEARCH_HEAP:-2g} -Xmx${OPENSEARCH_HEAP:-2g}"
+      bootstrap.memory_lock: "false"
+    ulimits:
+      nofile:
+        soft: 65536
+        hard: 65536
+    ports:
+      - "${OPENSEARCH_PORT:-9200}:9200"
+    volumes:
+      - opensearch-data:/usr/share/opensearch/data
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fs http://localhost:9200/_cluster/health || exit 1"]
+      interval: 5s
+      timeout: 5s
+      retries: 40
+
+  app:
+    build: .
+    environment:
+      OPENSEARCH_URL: http://opensearch:9200
+      PRODUCT_INDEX: ${PRODUCT_INDEX:-products}
+      REQUEST_LOG_INDEX: ${REQUEST_LOG_INDEX:-request-log}
+    ports:
+      - "${APP_PORT:-8080}:80"
+    depends_on:
+      opensearch:
+        condition: service_healthy
+
+  seed:
+    image: python:3.12-slim
+    profiles: ["seed"]
+    environment:
+      OPENSEARCH_URL: http://opensearch:9200
+      PRODUCT_INDEX: ${PRODUCT_INDEX:-products}
+      PRODUCT_COUNT: ${PRODUCT_COUNT:-200000}
+      SEED: ${SEED:-42}
+    volumes:
+      - ./index:/work/index:ro
+      - ./scripts:/work/scripts:ro
+    working_dir: /work
+    command: ["python", "scripts/seed_catalog.py"]
+    depends_on:
+      opensearch:
+        condition: service_healthy
+
+networks:
+  default:
+    name: ${NETWORK_NAME:-star-search-mini}
+
+volumes:
+  opensearch-data:

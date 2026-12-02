@@ -1,0 +1,4 @@
+/vendor/
+/results/
+.env
+.DS_Store

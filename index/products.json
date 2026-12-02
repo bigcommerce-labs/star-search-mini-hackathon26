@@ -1,0 +1,102 @@
+{
+  "settings": {
+    "index": {
+      "number_of_shards": 1,
+      "number_of_replicas": 0,
+      "requests.cache.enable": false
+    },
+    "analysis": {
+      "normalizer": {
+        "lowercase": {
+          "type": "custom",
+          "filter": ["lowercase", "asciifolding"]
+        }
+      },
+      "tokenizer": {
+        "sku_edge": {
+          "type": "edge_ngram",
+          "min_gram": 2,
+          "max_gram": 20,
+          "token_chars": ["letter", "digit", "punctuation"]
+        }
+      },
+      "analyzer": {
+        "sku_prefix": {
+          "type": "custom",
+          "tokenizer": "sku_edge",
+          "filter": ["lowercase"]
+        },
+        "sku_search": {
+          "type": "custom",
+          "tokenizer": "keyword",
+          "filter": ["lowercase"]
+        }
+      }
+    }
+  },
+  "mappings": {
+    "dynamic": "strict",
+    "properties": {
+      "product_id": { "type": "integer" },
+      "name": {
+        "type": "text",
+        "analyzer": "english",
+        "fields": {
+          "exact": { "type": "keyword", "normalizer": "lowercase" }
+        }
+      },
+      "sku": {
+        "type": "keyword",
+        "normalizer": "lowercase",
+        "fields": {
+          "prefix": {
+            "type": "text",
+            "analyzer": "sku_prefix",
+            "search_analyzer": "sku_search"
+          }
+        }
+      },
+      "description": { "type": "text", "analyzer": "english" },
+      "keywords": { "type": "text", "analyzer": "english" },
+      "brand": {
+        "type": "keyword",
+        "fields": {
+          "text": { "type": "text", "analyzer": "english" }
+        }
+      },
+      "categories": {
+        "type": "keyword",
+        "fields": {
+          "text": { "type": "text", "analyzer": "english" }
+        }
+      },
+      "price": { "type": "scaled_float", "scaling_factor": 100 },
+      "is_visible": { "type": "boolean" },
+      "rating": { "type": "half_float" },
+      "total_sold": { "type": "integer" },
+      "created_at": { "type": "date" },
+      "variants": {
+        "type": "nested",
+        "properties": {
+          "sku": { "type": "keyword", "normalizer": "lowercase" },
+          "price": { "type": "scaled_float", "scaling_factor": 100 },
+          "option_values": {
+            "type": "nested",
+            "properties": {
+              "name": { "type": "keyword" },
+              "value": { "type": "keyword" },
+              "sort": { "type": "integer" }
+            }
+          }
+        }
+      },
+      "custom_fields": {
+        "type": "nested",
+        "properties": {
+          "name": { "type": "keyword" },
+          "value": { "type": "keyword" }
+        }
+      }
+    }
+  }
+}
