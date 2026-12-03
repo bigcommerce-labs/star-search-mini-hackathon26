@@ -9,7 +9,7 @@ use StarSearchMini\Requests\SearchRequest;
 final class HybridSearchQuery implements SearchQueryInterface
 {
     private const VECTOR_FIELD = 'embedding';
-    private const PAGINATION_DEPTH = 1000;
+    private const PAGINATION_DEPTH = 200;
 
     public function __construct(
         private readonly SearchRequest $request,
