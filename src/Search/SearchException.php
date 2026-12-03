@@ -6,6 +6,6 @@ namespace StarSearchMini\Search;
 
 use RuntimeException;
 
-final class SearchException extends RuntimeException
+class SearchException extends RuntimeException
 {
 }

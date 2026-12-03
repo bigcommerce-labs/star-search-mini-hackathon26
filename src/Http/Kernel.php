@@ -12,6 +12,7 @@ use StarSearchMini\Logging\RequestLog;
 use StarSearchMini\Requests\SearchRequest;
 use StarSearchMini\Search\OpenSearchClient;
 use StarSearchMini\Search\SearchException;
+use StarSearchMini\Search\SearchTimeoutException;
 use Throwable;
 
 final class Kernel
@@ -20,7 +21,8 @@ final class Kernel
         private readonly OpenSearchClient $client,
         private readonly string $index,
         private readonly string $facetConfigPath,
-        private readonly string $requestLogIndex = ''
+        private readonly string $requestLogIndex = '',
+        private readonly int $requestTimeoutMs = 0
     ) {
     }
 
@@ -32,7 +34,8 @@ final class Kernel
             new OpenSearchClient(getenv('OPENSEARCH_URL') ?: 'http://localhost:9200'),
             getenv('PRODUCT_INDEX') ?: 'products',
             getenv('FACET_CONFIG') ?: dirname(__DIR__, 2) . '/config/facets.json',
-            $requestLogIndex === false ? 'request-log' : $requestLogIndex
+            $requestLogIndex === false ? 'request-log' : $requestLogIndex,
+            (int) (getenv('REQUEST_TIMEOUT_MS') ?: 0)
         );
     }
 
@@ -43,6 +46,11 @@ final class Kernel
 
     public function handle(string $method, string $path, string $rawBody): Response
     {
+        $started = hrtime(true);
+        if (str_starts_with($path, '/storefront/')) {
+            $this->client->startBudget($this->requestTimeoutMs);
+        }
+
         try {
             return match ([$method, rtrim($path, '/') ?: '/']) {
                 ['GET', '/health'] => (new HealthController($this->client, $this->index))->check(),
@@ -57,6 +65,12 @@ final class Kernel
             };
         } catch (BadRequestException $e) {
             return Response::error(400, $e->getMessage());
+        } catch (SearchTimeoutException $e) {
+            return new Response(504, [
+                'error' => $e->getMessage(),
+                'took_ms' => round((hrtime(true) - $started) / 1e6, 2),
+                'search_calls' => count($this->client->executedQueries()),
+            ]);
         } catch (SearchException $e) {
             return Response::error(502, $e->getMessage());
         } catch (Throwable $e) {
