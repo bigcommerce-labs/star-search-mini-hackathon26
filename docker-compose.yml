@@ -1,6 +1,7 @@
 services:
   opensearch:
     image: opensearchproject/opensearch:3.3.0
+    restart: unless-stopped
     environment:
       discovery.type: single-node
       DISABLE_SECURITY_PLUGIN: "true"
@@ -23,10 +24,12 @@ services:
 
   app:
     build: .
+    restart: unless-stopped
     environment:
       OPENSEARCH_URL: http://opensearch:9200
       PRODUCT_INDEX: ${PRODUCT_INDEX:-products}
       REQUEST_LOG_INDEX: ${REQUEST_LOG_INDEX:-request-log}
+      REQUEST_TIMEOUT_MS: ${REQUEST_TIMEOUT_MS:-3000}
     ports:
       - "${APP_PORT:-8080}:80"
     depends_on:

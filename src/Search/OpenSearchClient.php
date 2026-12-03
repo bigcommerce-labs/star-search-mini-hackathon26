@@ -7,6 +7,7 @@ namespace StarSearchMini\Search;
 final class OpenSearchClient
 {
     private array $executed = [];
+    private ?float $deadline = null;
 
     public function __construct(
         private readonly string $baseUrl,
@@ -14,9 +15,23 @@ final class OpenSearchClient
     ) {
     }
 
+    public function startBudget(int $milliseconds): void
+    {
+        $this->deadline = $milliseconds > 0 ? microtime(true) + $milliseconds / 1000 : null;
+    }
+
     public function search(string $index, array $body): array
     {
-        $response = $this->request('POST', '/' . rawurlencode($index) . '/_search', $body);
+        $timeoutMs = $this->timeoutSeconds * 1000;
+        if ($this->deadline !== null) {
+            $remainingMs = (int) (($this->deadline - microtime(true)) * 1000);
+            if ($remainingMs <= 0) {
+                throw new SearchTimeoutException('Search timed out');
+            }
+            $timeoutMs = min($timeoutMs, $remainingMs);
+        }
+
+        $response = $this->request('POST', '/' . rawurlencode($index) . '/_search', $body, $timeoutMs);
         $this->executed[] = [
             'index' => $index,
             'body' => $body,
@@ -40,7 +55,7 @@ final class OpenSearchClient
 
     public function index(string $index, array $document): void
     {
-        $this->request('POST', '/' . rawurlencode($index) . '/_doc', $document, 1);
+        $this->request('POST', '/' . rawurlencode($index) . '/_doc', $document, 1000);
     }
 
     public function executedQueries(): array
@@ -48,13 +63,13 @@ final class OpenSearchClient
         return $this->executed;
     }
 
-    private function request(string $method, string $path, ?array $body = null, ?int $timeoutSeconds = null): array
+    private function request(string $method, string $path, ?array $body = null, ?int $timeoutMs = null): array
     {
         $handle = curl_init(rtrim($this->baseUrl, '/') . $path);
         $options = [
             CURLOPT_CUSTOMREQUEST => $method,
             CURLOPT_RETURNTRANSFER => true,
-            CURLOPT_TIMEOUT => $timeoutSeconds ?? $this->timeoutSeconds,
+            CURLOPT_TIMEOUT_MS => $timeoutMs ?? $this->timeoutSeconds * 1000,
             CURLOPT_CONNECTTIMEOUT => 2,
             CURLOPT_HTTPHEADER => ['Content-Type: application/json', 'Accept: application/json'],
         ];
@@ -66,8 +81,12 @@ final class OpenSearchClient
         $raw = curl_exec($handle);
         $status = (int) curl_getinfo($handle, CURLINFO_RESPONSE_CODE);
         $error = curl_error($handle);
+        $timedOut = curl_errno($handle) === CURLE_OPERATION_TIMEDOUT;
         curl_close($handle);
 
+        if ($timedOut) {
+            throw new SearchTimeoutException('Search timed out');
+        }
         if ($raw === false) {
             throw new SearchException('Search backend unreachable: ' . $error);
         }
