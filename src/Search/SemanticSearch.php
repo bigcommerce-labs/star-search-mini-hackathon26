@@ -6,6 +6,7 @@ namespace StarSearchMini\Search;
 
 use StarSearchMini\Embeddings\EmbeddingClient;
 use StarSearchMini\Queries\HybridSearchQuery;
+use StarSearchMini\Queries\TextMatch;
 use StarSearchMini\Requests\SearchRequest;
 
 final class SemanticSearch
@@ -19,7 +20,7 @@ final class SemanticSearch
 
     public function queryFor(SearchRequest $request): ?HybridSearchQuery
     {
-        if ($request->term === '' || $request->sort !== 'relevance') {
+        if ($request->term === '' || $request->sort !== 'relevance' || TextMatch::productCodeQuery($request->term) !== null) {
             return null;
         }
 

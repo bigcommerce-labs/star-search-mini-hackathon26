@@ -38,8 +38,13 @@ final class StorefrontSearchQuery implements SearchQueryInterface
         $bool = ['filter' => array_merge($filters->base(), $filters->selected())];
 
         if ($this->request->term !== '') {
-            $bool['must'] = [TextMatch::matching($this->request->term)];
-            $bool['should'] = TextMatch::boosts($this->request->term);
+            $productCode = TextMatch::productCodeQuery($this->request->term);
+            if ($productCode !== null) {
+                $bool['must'] = [$productCode];
+            } else {
+                $bool['must'] = [TextMatch::matching($this->request->term)];
+                $bool['should'] = TextMatch::boosts($this->request->term);
+            }
         }
 
         return ['bool' => $bool];
