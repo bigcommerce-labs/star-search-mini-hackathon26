@@ -34,6 +34,8 @@ Every field is optional. `"debug": true` adds the generated OpenSearch queries t
 
 The facets that are returned are configured in `config/facets.json`.
 
+How results are expected to be matched and ordered is specified in [docs/search-requirements.md](docs/search-requirements.md).
+
 ## Run
 
 ```bash

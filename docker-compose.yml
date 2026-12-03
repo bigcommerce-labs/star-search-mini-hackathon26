@@ -22,6 +22,15 @@ services:
       timeout: 5s
       retries: 40
 
+  embeddings:
+    build: ./embeddings
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health', timeout=2)"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
   app:
     build: .
     restart: unless-stopped
@@ -30,11 +39,18 @@ services:
       PRODUCT_INDEX: ${PRODUCT_INDEX:-products}
       REQUEST_LOG_INDEX: ${REQUEST_LOG_INDEX:-request-log}
       REQUEST_TIMEOUT_MS: ${REQUEST_TIMEOUT_MS:-3000}
+      SEMANTIC_SEARCH: ${SEMANTIC_SEARCH:-on}
+      EMBEDDINGS_URL: http://embeddings:8000
+      EMBEDDINGS_TIMEOUT_MS: ${EMBEDDINGS_TIMEOUT_MS:-300}
+      SEARCH_PIPELINE: ${SEARCH_PIPELINE:-hybrid-search}
+      VECTOR_MIN_SCORE: ${VECTOR_MIN_SCORE:-0.82}
     ports:
       - "${APP_PORT:-8080}:80"
     depends_on:
       opensearch:
         condition: service_healthy
+      embeddings:
+        condition: service_started
 
   seed:
     image: python:3.12-slim
@@ -44,14 +60,31 @@ services:
       PRODUCT_INDEX: ${PRODUCT_INDEX:-products}
       PRODUCT_COUNT: ${PRODUCT_COUNT:-200000}
       SEED: ${SEED:-42}
+      SEARCH_PIPELINE: ${SEARCH_PIPELINE:-hybrid-search}
+      EMBEDDINGS_PATH: /work/data/product-embeddings.bin
     volumes:
       - ./index:/work/index:ro
       - ./scripts:/work/scripts:ro
+      - ./data:/work/data:ro
     working_dir: /work
     command: ["python", "scripts/seed_catalog.py"]
     depends_on:
       opensearch:
         condition: service_healthy
+
+  embed-catalog:
+    build: ./embeddings
+    profiles: ["embed"]
+    environment:
+      PRODUCT_COUNT: ${PRODUCT_COUNT:-200000}
+      SEED: ${SEED:-42}
+      EMBED_WORKERS: ${EMBED_WORKERS:-0}
+      EMBEDDINGS_PATH: /work/data/product-embeddings.bin
+    volumes:
+      - ./scripts:/work/scripts:ro
+      - ./data:/work/data
+    working_dir: /work
+    command: ["python", "scripts/embed_catalog.py"]
 
 networks:
   default:
