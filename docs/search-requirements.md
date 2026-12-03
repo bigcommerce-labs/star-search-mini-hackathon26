@@ -20,8 +20,9 @@ categories, the feature or use is stated in its name, attributes or description.
 
 ## Rules
 
-1. **Product code.** When the query is a complete product code, the product with that code is the first
-   result. Matching ignores letter case.
+1. **Product code.** When the query is a complete product code, the results are the product with that
+   code and nothing else. A shopper who types an exact code is looking for one product; products that only
+   resemble the code or are similar in meaning are not returned. Matching ignores letter case.
 
 2. **Partial product code.** When the query is the beginning of a product code, the results are the
    products whose code starts with the text typed, and no others.
