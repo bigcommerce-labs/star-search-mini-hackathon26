@@ -94,7 +94,7 @@ final class StorefrontFacetsParser
             'values' => array_map(
                 static fn (array $bucket): array => [
                     'value' => (string) $bucket['key'],
-                    'count' => (int) ($bucket['products']['doc_count'] ?? 0),
+                    'count' => (int) ($bucket['products']['doc_count'] ?? ($bucket['products']['unique']['value'] ?? 0)),
                     'selected' => in_array((string) $bucket['key'], $selected, true),
                 ],
                 $buckets
