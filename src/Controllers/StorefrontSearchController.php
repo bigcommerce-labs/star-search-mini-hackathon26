@@ -7,12 +7,22 @@ namespace StarSearchMini\Controllers;
 use StarSearchMini\Queries\StorefrontSearchQuery;
 use StarSearchMini\Requests\SearchRequest;
 use StarSearchMini\ResponseParsers\StorefrontSearchParser;
+use StarSearchMini\Search\OpenSearchClient;
+use StarSearchMini\Search\SemanticSearch;
 
 final class StorefrontSearchController extends SearchController
 {
+    public function __construct(
+        OpenSearchClient $client,
+        string $index,
+        private readonly ?SemanticSearch $semantic = null
+    ) {
+        parent::__construct($client, $index);
+    }
+
     protected function execute(SearchRequest $request): array
     {
-        $query = new StorefrontSearchQuery($request);
+        $query = $this->semantic?->queryFor($request) ?? new StorefrontSearchQuery($request);
         $count = $this->client->search($this->index, $query->countQuery());
         $response = $this->client->search($this->index, $query->toArray());
 

@@ -3,6 +3,7 @@ import itertools
 import json
 import os
 import random
+import struct
 import sys
 import time
 import urllib.error
@@ -18,6 +19,12 @@ MAX_VARIANTS = int(os.environ.get("MAX_VARIANTS", "24"))
 MAPPING_PATH = os.environ.get("MAPPING_PATH", "index/products.json")
 REQUEST_LOG_INDEX = os.environ.get("REQUEST_LOG_INDEX", "request-log")
 REQUEST_LOG_MAPPING_PATH = os.environ.get("REQUEST_LOG_MAPPING_PATH", "index/request-log.json")
+PIPELINE = os.environ.get("SEARCH_PIPELINE", "hybrid-search")
+PIPELINE_PATH = os.environ.get("PIPELINE_PATH", "index/hybrid-search-pipeline.json")
+EMBEDDINGS_PATH = os.environ.get("EMBEDDINGS_PATH", "data/product-embeddings.bin")
+EMBEDDING_DIMENSIONS = 384
+EMBEDDING_HEADER = struct.Struct("<4sIII")
+EMBEDDING_MAGIC = b"PEV1"
 REFERENCE_DATE = datetime(2026, 12, 1, tzinfo=timezone.utc)
 
 COLORS = [
@@ -370,6 +377,46 @@ def product(product_id, rng, pickers):
     }
 
 
+def catalog(count=COUNT, seed=SEED):
+    rng = random.Random(seed)
+    brands = build_brands(rng)
+    pickers = {
+        "department": Weighted(list(DEPARTMENTS), DEPARTMENT_WEIGHTS),
+        "type": {name: zipf(spec["types"], 0.6) for name, spec in DEPARTMENTS.items()},
+        "brand": zipf(brands, 0.9),
+        "global_field": {name: zipf(values, 0.5) for name, values in GLOBAL_CUSTOM_FIELDS.items()},
+    }
+    for product_id in range(1, count + 1):
+        yield product(product_id, rng, pickers)
+
+
+def embedding_text(document):
+    return ". ".join([
+        document["name"],
+        document["brand"],
+        ", ".join(document["categories"]),
+        document["keywords"],
+        document["description"],
+    ])
+
+
+def open_embeddings(path, count, seed):
+    if not path or not os.path.isfile(path):
+        return None
+    handle = open(path, "rb")
+    magic, stored, dimensions, stored_seed = EMBEDDING_HEADER.unpack(handle.read(EMBEDDING_HEADER.size))
+    if magic != EMBEDDING_MAGIC or dimensions != EMBEDDING_DIMENSIONS:
+        sys.exit(f"{path} is not a {EMBEDDING_DIMENSIONS} dimension product embedding file")
+    if stored < count or stored_seed != seed:
+        sys.exit(f"{path} holds {stored} products for seed {stored_seed}, need {count} for seed {seed}")
+    return handle
+
+
+def read_embedding(handle):
+    vector = struct.unpack(f"<{EMBEDDING_DIMENSIONS}f", handle.read(4 * EMBEDDING_DIMENSIONS))
+    return [round(value, 6) for value in vector]
+
+
 def bulk(lines):
     status, response = http("POST", f"/{INDEX}/_bulk", "\n".join(lines).encode() + b"\n", "application/x-ndjson")
     if status >= 300 or response.get("errors"):
@@ -378,19 +425,17 @@ def bulk(lines):
 
 
 def main():
-    rng = random.Random(SEED)
-    brands = build_brands(rng)
-    pickers = {
-        "department": Weighted(list(DEPARTMENTS), DEPARTMENT_WEIGHTS),
-        "type": {name: zipf(spec["types"], 0.6) for name, spec in DEPARTMENTS.items()},
-        "brand": zipf(brands, 0.9),
-        "global_field": {name: zipf(values, 0.5) for name, values in GLOBAL_CUSTOM_FIELDS.items()},
-    }
-
     with open(MAPPING_PATH) as handle:
         definition = json.load(handle)
     with open(REQUEST_LOG_MAPPING_PATH) as handle:
         http("PUT", f"/{REQUEST_LOG_INDEX}", json.load(handle))
+    with open(PIPELINE_PATH) as handle:
+        status, response = http("PUT", f"/_search/pipeline/{PIPELINE}", json.load(handle))
+    if status >= 300:
+        sys.exit(f"search pipeline creation failed ({status}): {json.dumps(response)[:600]}")
+
+    embeddings = open_embeddings(EMBEDDINGS_PATH, COUNT, SEED)
+    print(f"product embeddings: {EMBEDDINGS_PATH if embeddings else 'none'}", flush=True)
 
     http("DELETE", f"/{INDEX}")
     status, response = http("PUT", f"/{INDEX}", definition)
@@ -402,8 +447,9 @@ def main():
     variants = 0
     custom_fields = 0
     lines = []
-    for product_id in range(1, COUNT + 1):
-        document = product(product_id, rng, pickers)
+    for product_id, document in enumerate(catalog(), start=1):
+        if embeddings:
+            document["embedding"] = read_embedding(embeddings)
         variants += len(document["variants"])
         custom_fields += len(document["custom_fields"])
         lines.append(json.dumps({"index": {"_id": product_id}}))

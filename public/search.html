@@ -1,0 +1,148 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Storefront search</title>
+<style>
+  :root {
+    --bg: #f6f7f9; --panel: #ffffff; --text: #1b1f24; --muted: #5d6673; --line: #dfe3e8;
+    --accent: #1f6feb; --rank: #eef2f7; --good: #1a7f37;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #0f1216; --panel: #171b21; --text: #e6e9ee; --muted: #9aa4b2; --line: #2a313a;
+      --accent: #58a6ff; --rank: #222a33; --good: #56d364;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.45 system-ui, sans-serif; }
+  main { max-width: 980px; margin: 0 auto; padding: 28px 16px 60px; }
+  h1 { font-size: 22px; margin: 0 0 16px; }
+  form { display: flex; gap: 8px; }
+  input[type=search] {
+    flex: 1; padding: 12px 14px; font-size: 18px; color: var(--text); background: var(--panel);
+    border: 1px solid var(--line); border-radius: 8px;
+  }
+  button {
+    padding: 0 18px; font-size: 16px; color: #fff; background: var(--accent); border: 0; border-radius: 8px;
+    cursor: pointer;
+  }
+  .examples { display: flex; flex-wrap: wrap; gap: 8px; margin: 14px 0 6px; }
+  .examples button {
+    padding: 6px 12px; font-size: 14px; color: var(--text); background: var(--panel);
+    border: 1px solid var(--line); border-radius: 999px;
+  }
+  .summary { margin: 18px 0 10px; color: var(--muted); font-size: 14px; min-height: 20px; }
+  .summary strong { color: var(--text); }
+  ol { list-style: none; margin: 0; padding: 0; }
+  li {
+    display: grid; grid-template-columns: 44px 1fr auto; gap: 12px; align-items: center;
+    padding: 12px 14px; margin-bottom: 8px; background: var(--panel); border: 1px solid var(--line);
+    border-radius: 10px;
+  }
+  .rank {
+    width: 36px; height: 36px; border-radius: 50%; background: var(--rank); color: var(--muted);
+    display: grid; place-items: center; font-weight: 600; font-variant-numeric: tabular-nums;
+  }
+  .name { font-weight: 600; }
+  .meta { color: var(--muted); font-size: 14px; }
+  .price { font-weight: 600; font-variant-numeric: tabular-nums; text-align: right; }
+  .sku { color: var(--muted); font-size: 13px; font-family: ui-monospace, monospace; text-align: right; }
+  .error { color: #cf222e; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Storefront search</h1>
+  <form id="form">
+    <input id="term" type="search" placeholder="Search products" autocomplete="off" autofocus>
+    <button type="submit">Search</button>
+  </form>
+  <div class="examples" id="examples"></div>
+  <div class="summary" id="summary"></div>
+  <ol id="results"></ol>
+</main>
+<script>
+  const examples = [
+    'blue cotton shirt', 'grey rug', 'red dress', 'white sneakers', 'organic shampoo', 'leather boots',
+    'Velix Slim T-Shirt', 'ZEN-SHA-048211',
+  ];
+  const form = document.getElementById('form');
+  const term = document.getElementById('term');
+  const summary = document.getElementById('summary');
+  const results = document.getElementById('results');
+
+  function element(tag, className, text) {
+    const node = document.createElement(tag);
+    if (className) node.className = className;
+    if (text !== undefined) node.textContent = text;
+    return node;
+  }
+
+  async function search(query) {
+    term.value = query;
+    history.replaceState(null, '', '?q=' + encodeURIComponent(query));
+    summary.textContent = 'Searching…';
+    results.replaceChildren();
+
+    const started = performance.now();
+    let response, payload;
+    try {
+      response = await fetch('/storefront/search', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ term: query, limit: 10 }),
+      });
+      payload = await response.json();
+    } catch (error) {
+      summary.replaceChildren(element('span', 'error', 'Search failed: ' + error.message));
+      return;
+    }
+    const elapsed = Math.round(performance.now() - started);
+
+    if (!response.ok) {
+      summary.replaceChildren(element('span', 'error', (payload.error || 'Search failed') + ' (' + response.status + ')'));
+      return;
+    }
+
+    summary.replaceChildren(
+      element('strong', null, payload.total.toLocaleString() + ' results'),
+      document.createTextNode(' for “' + query + '” · top ' + payload.products.length + ' shown · ' + elapsed + ' ms'),
+    );
+
+    payload.products.forEach((product, index) => {
+      const row = element('li');
+      row.append(element('div', 'rank', String(index + 1)));
+
+      const details = element('div');
+      details.append(element('div', 'name', product.name));
+      details.append(element('div', 'meta', [product.brand].concat(product.categories || []).join(' · ')));
+      row.append(details);
+
+      const side = element('div');
+      side.append(element('div', 'price', '$' + Number(product.price).toFixed(2)));
+      side.append(element('div', 'sku', product.sku));
+      row.append(side);
+
+      results.append(row);
+    });
+  }
+
+  examples.forEach((query) => {
+    const chip = element('button', null, query);
+    chip.type = 'button';
+    chip.addEventListener('click', () => search(query));
+    document.getElementById('examples').append(chip);
+  });
+
+  form.addEventListener('submit', (event) => {
+    event.preventDefault();
+    if (term.value.trim()) search(term.value.trim());
+  });
+
+  const initial = new URLSearchParams(location.search).get('q');
+  if (initial) search(initial);
+</script>
+</body>
+</html>

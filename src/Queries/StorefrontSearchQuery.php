@@ -6,7 +6,7 @@ namespace StarSearchMini\Queries;
 
 use StarSearchMini\Requests\SearchRequest;
 
-final class StorefrontSearchQuery implements QueryInterface
+final class StorefrontSearchQuery implements SearchQueryInterface
 {
     public function __construct(private readonly SearchRequest $request)
     {
@@ -32,7 +32,7 @@ final class StorefrontSearchQuery implements QueryInterface
         ];
     }
 
-    private function query(): array
+    public function query(): array
     {
         $filters = new FilterBuilder($this->request);
         $bool = ['filter' => array_merge($filters->base(), $filters->selected())];

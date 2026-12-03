@@ -7,12 +7,14 @@ namespace StarSearchMini\Http;
 use StarSearchMini\Controllers\HealthController;
 use StarSearchMini\Controllers\StorefrontFacetsController;
 use StarSearchMini\Controllers\StorefrontSearchController;
+use StarSearchMini\Embeddings\EmbeddingClient;
 use StarSearchMini\Facets\FacetConfig;
 use StarSearchMini\Logging\RequestLog;
 use StarSearchMini\Requests\SearchRequest;
 use StarSearchMini\Search\OpenSearchClient;
 use StarSearchMini\Search\SearchException;
 use StarSearchMini\Search\SearchTimeoutException;
+use StarSearchMini\Search\SemanticSearch;
 use Throwable;
 
 final class Kernel
@@ -22,7 +24,8 @@ final class Kernel
         private readonly string $index,
         private readonly string $facetConfigPath,
         private readonly string $requestLogIndex = '',
-        private readonly int $requestTimeoutMs = 0
+        private readonly int $requestTimeoutMs = 0,
+        private readonly ?SemanticSearch $semantic = null
     ) {
     }
 
@@ -35,7 +38,8 @@ final class Kernel
             getenv('PRODUCT_INDEX') ?: 'products',
             getenv('FACET_CONFIG') ?: dirname(__DIR__, 2) . '/config/facets.json',
             $requestLogIndex === false ? 'request-log' : $requestLogIndex,
-            (int) (getenv('REQUEST_TIMEOUT_MS') ?: 0)
+            (int) (getenv('REQUEST_TIMEOUT_MS') ?: 0),
+            self::semanticSearch()
         );
     }
 
@@ -54,8 +58,11 @@ final class Kernel
         try {
             return match ([$method, rtrim($path, '/') ?: '/']) {
                 ['GET', '/health'] => (new HealthController($this->client, $this->index))->check(),
-                ['POST', '/storefront/search'] => (new StorefrontSearchController($this->client, $this->index))
-                    ->search(SearchRequest::fromJson($rawBody)),
+                ['POST', '/storefront/search'] => (new StorefrontSearchController(
+                    $this->client,
+                    $this->index,
+                    $this->semantic
+                ))->search(SearchRequest::fromJson($rawBody)),
                 ['POST', '/storefront/facets'] => (new StorefrontFacetsController(
                     $this->client,
                     $this->index,
@@ -78,5 +85,19 @@ final class Kernel
 
             return Response::error(500, 'Internal error');
         }
+    }
+
+    private static function semanticSearch(): ?SemanticSearch
+    {
+        $url = getenv('EMBEDDINGS_URL') ?: '';
+        if ($url === '' || strtolower(getenv('SEMANTIC_SEARCH') ?: 'on') === 'off') {
+            return null;
+        }
+
+        return new SemanticSearch(
+            new EmbeddingClient($url, (int) (getenv('EMBEDDINGS_TIMEOUT_MS') ?: 300)),
+            getenv('SEARCH_PIPELINE') ?: 'hybrid-search',
+            (float) (getenv('VECTOR_MIN_SCORE') ?: 0.82)
+        );
     }
 }

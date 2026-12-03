@@ -3,7 +3,8 @@
     "index": {
       "number_of_shards": 1,
       "number_of_replicas": 0,
-      "requests.cache.enable": false
+      "requests.cache.enable": false,
+      "knn": true
     },
     "analysis": {
       "normalizer": {
@@ -36,6 +37,7 @@
   },
   "mappings": {
     "dynamic": "strict",
+    "_source": { "excludes": ["embedding"] },
     "properties": {
       "product_id": { "type": "integer" },
       "name": {
@@ -57,6 +59,16 @@
         }
       },
       "description": { "type": "text", "analyzer": "english" },
+      "embedding": {
+        "type": "knn_vector",
+        "dimension": 384,
+        "space_type": "cosinesimil",
+        "method": {
+          "name": "hnsw",
+          "engine": "lucene",
+          "parameters": { "m": 16, "ef_construction": 128 }
+        }
+      },
       "keywords": { "type": "text", "analyzer": "english" },
       "brand": {
         "type": "keyword",
