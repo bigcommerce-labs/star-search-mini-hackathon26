@@ -60,3 +60,5 @@ The containers join a Docker network named `star-search-mini` so other tools on 
 | `src/Search` | OpenSearch client |
 | `index/products.json` | Index settings and mapping |
 | `scripts/seed_catalog.py` | Catalog generator |
+
+<!-- smoke test: pull request opened by the agent service -->
