@@ -115,9 +115,6 @@ final class StorefrontFacetsQuery implements QueryInterface
     {
         return [
             'reverse_nested' => (object) [],
-            'aggs' => [
-                'unique' => ['cardinality' => ['field' => 'product_id', 'precision_threshold' => 40000]],
-            ],
         ];
     }
 
