@@ -131,7 +131,7 @@ final class StorefrontFacetsQuery implements QueryInterface
                             'aggs' => [
                                 'values' => [
                                     'terms' => [
-                                        'script' => ['source' => "doc['variants.option_values.value'].value.trim()"],
+                                        'field' => 'variants.option_values.value',
                                         'size' => $this->config->maxValues,
                                         'order' => ['products' => 'desc'],
                                     ],
@@ -158,7 +158,7 @@ final class StorefrontFacetsQuery implements QueryInterface
                     'aggs' => [
                         'values' => [
                             'terms' => [
-                                'script' => ['source' => "doc['custom_fields.value'].value.trim()"],
+                                'field' => 'custom_fields.value',
                                 'size' => $this->config->maxValues,
                                 'order' => ['products' => 'desc'],
                             ],
